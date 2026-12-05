@@ -1,0 +1,305 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHUKUR X | ARCADE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090909;color:white;font-family:Arial,sans-serif}
+header{padding:20px;text-align:center;background:#151515;border-bottom:2px solid #e00000}
+header h1{color:#ff2424;letter-spacing:3px;margin:0}
+header p{color:#aaa;margin-bottom:0}
+main{max-width:900px;margin:auto;padding:20px}
+h2{text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+button{border:1px solid #e22;background:#1d1d1d;color:white;padding:15px;border-radius:10px;font-size:16px;cursor:pointer;transition:.15s}
+button:hover{background:#a90000;transform:scale(1.02)}
+button:disabled{opacity:.4;cursor:not-allowed}
+#screen{margin-top:20px;background:#171717;border:1px solid #333;border-radius:16px;padding:20px;text-align:center;min-height:300px}
+.big{font-size:65px;font-weight:bold;color:#ff2929;margin:15px}
+.tap{width:min(80vw,300px);height:180px;border-radius:22px;font-size:35px;font-weight:bold;background:#b00000}
+.stats{display:flex;justify-content:center;gap:25px;flex-wrap:wrap;margin:15px}
+.stat{background:#222;padding:12px 20px;border-radius:10px}
+.stat b{display:block;font-size:25px;color:#ff3030}
+input{padding:12px;border:0;border-radius:8px;font-size:18px;width:150px}
+.actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:20px}
+.back{background:#333}
+#message{color:#ff3838;font-size:20px;font-weight:bold}
+</style>
+</head>
+<body>
+<header>
+<h1>SHUKUR X</h1>
+<p>ARCADE GAMING ZONE</p>
+</header>
+<main>
+<h2>🎮 MINI GAMES</h2>
+<div class="grid" id="menu">
+<button onclick="start('tap')">🔥 TAP CHALLENGE</button>
+<button onclick="start('reaction')">⚡ REACTION TEST</button>
+<button onclick="start('guess')">🔢 NUMBER HUNTER</button>
+<button onclick="start('math')">🧠 MATH SPEED</button>
+<button onclick="start('memory')">🧩 MEMORY TEST</button>
+<button onclick="start('typing')">⌨️ SPEED TYPING</button>
+<button onclick="start('rps')">✊ BATTLE ARENA</button>
+<button onclick="start('color')">🎨 COLOR MATCH</button>
+<button onclick="start('dice')">🎲 DICE ARENA</button>
+<button onclick="start('coin')">🪙 COIN FLIP</button>
+</div>
+<section id="screen">
+<h2>O‘yin tanlang</h2>
+<p>O‘ynash uchun yuqoridagi o‘yinlardan birini bosing.</p>
+</section>
+</main>
+<script>
+let ctx=null,clock=null,score=0,record=0,seconds=10;
+let current="",secret=0,answer="",started=false;
+let reactionTimer=null,reactionStart=0;
+
+function sound(type="click"){
+ try{
+  if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();
+  if(ctx.state==="suspended")ctx.resume();
+  let sounds={
+   click:[650,.07],start:[850,.18],finish:[420,.3],
+   restart:[720,.13],back:[300,.16],point:[950,.06]
+  };
+  let [freq,duration]=sounds[type]||sounds.click;
+  let osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.type="sine";
+  osc.frequency.setValueAtTime(freq,ctx.currentTime);
+  gain.gain.setValueAtTime(.12,ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+duration);
+  osc.connect(gain);gain.connect(ctx.destination);
+  osc.start();osc.stop(ctx.currentTime+duration);
+ }catch(e){}
+}
+
+document.addEventListener("click",e=>{
+ if(e.target.closest("button"))sound("click");
+});
+
+function stopTimers(){
+ clearInterval(clock);
+ clearTimeout(reactionTimer);
+ clock=null;reactionTimer=null;
+}
+
+function shell(title,html){
+ document.getElementById("menu").style.display="none";
+ document.getElementById("screen").innerHTML=
+ `<h2>${title}</h2>${html}
+ <div class="actions">
+ <button class="back" onclick="back()">← ORQAGA</button>
+ <button onclick="restart()">↻ QAYTA BOSHLASH</button>
+ </div>`;
+}
+
+function back(){
+ stopTimers();sound("back");
+ document.getElementById("menu").style.display="grid";
+ document.getElementById("screen").innerHTML=
+ "<h2>O‘yin tanlang</h2><p>Qaysi o‘yinni o‘ynaysiz?</p>";
+ current="";
+}
+
+function restart(){
+ sound("restart");
+ start(current);
+}
+
+function start(type){
+ stopTimers();
+ current=type;score=0;seconds=10;started=false;
+ sound("start");
+
+ if(type==="tap"){
+ shell("🔥 TAP CHALLENGE",`
+ <div class="stats">
+ <div class="stat">VAQT<b id="time">10.0</b></div>
+ <div class="stat">BOSISHLAR<b id="score">0</b></div>
+ <div class="stat">REKORD<b id="record">${record}</b></div>
+ </div>
+ <button class="tap" id="tapButton" onclick="tap()">BOS!</button>
+ <p id="message">START! 10 soniyada maksimal bos!</p>`);
+ }
+
+ if(type==="reaction"){
+ shell("⚡ REACTION TEST",`
+ <p>Yashil tugma chiqquncha kut!</p>
+ <button id="reactButton" style="width:90%;height:140px;font-size:28px" disabled> KUTING... </button>
+ <p id="message">Tayyormisiz?</p>`);
+ reactionTimer=setTimeout(()=>{
+  let b=document.getElementById("reactButton");
+  if(!b)return;
+  b.disabled=false;b.style.background="green";b.innerText="BOS!";
+  reactionStart=performance.now();
+  b.onclick=()=>{
+   let ms=Math.round(performance.now()-reactionStart);
+   b.disabled=true;
+   document.getElementById("message").innerText=ms+" ms — reaksiya vaqtingiz!";
+   sound("finish");
+  };
+ },1500+Math.random()*3000);
+ }
+
+ if(type==="guess"){
+  secret=Math.floor(Math.random()*100)+1;
+  shell("🔢 NUMBER HUNTER",`
+  <p>1 dan 100 gacha sonni top!</p>
+  <input id="answer" type="number" placeholder="Son">
+  <button onclick="guess()">TEKSHIR</button>
+  <p id="message">Boshladik!</p>`);
+ }
+
+ if(type==="math"){
+  let a=Math.floor(Math.random()*90)+10;
+  let b=Math.floor(Math.random()*90)+10;
+  answer=String(a+b);
+  shell("🧠 MATH SPEED",`
+  <div class="big">${a} + ${b}</div>
+  <input id="answer" type="number" placeholder="Javob">
+  <button onclick="mathCheck()">TEKSHIR</button>
+  <p id="message"></p>`);
+ }
+
+ if(type==="memory"){
+  let arr=Array.from({length:6},()=>Math.floor(Math.random()*9)+1);
+  answer=arr.join("");
+  shell("🧩 MEMORY TEST",`
+  <p>Sonlarni eslab qol!</p>
+  <div class="big" id="memory">${arr.join(" ")}</div>
+  <input id="answer" placeholder="Sonlarni yoz">
+  <button onclick="memoryCheck()">TEKSHIR</button>
+  <p id="message">5 soniyadan keyin yashiriladi.</p>`);
+  setTimeout(()=>{
+   let el=document.getElementById("memory");
+   if(el)el.innerText="? ? ? ? ? ?";
+  },5000);
+ }
+
+ if(type==="typing"){
+  let words=["SHUKURX","GAMING","ROBOTICS","COMPUTER","CHALLENGE"];
+  answer=words[Math.floor(Math.random()*words.length)];
+  shell("⌨️ SPEED TYPING",`
+  <div class="big" style="font-size:38px">${answer}</div>
+  <input id="answer" placeholder="So‘zni yoz">
+  <button onclick="typingCheck()">TEKSHIR</button>
+  <p id="message"></p>`);
+ }
+
+ if(type==="rps"){
+  shell("✊ BATTLE ARENA",`
+  <p>Tanlovingni qil!</p>
+  <button onclick="rps('Tosh')">✊ TOSH</button>
+  <button onclick="rps('Qaychi')">✌️ QAYCHI</button>
+  <button onclick="rps('Qogoz')">✋ QOG‘OZ</button>
+  <p id="message"></p>`);
+ }
+
+ if(type==="color"){
+  let colors=["QIZIL","KO‘K","YASHIL","SARIQ"];
+  answer=colors[Math.floor(Math.random()*4)];
+  shell("🎨 COLOR MATCH",`
+  <div class="big" style="font-size:35px">${answer}</div>
+  <p>To‘g‘ri rang nomini tanla</p>
+  ${colors.map(c=>`<button onclick="colorCheck('${c}')">${c}</button>`).join("")}
+  <p id="message"></p>`);
+ }
+
+ if(type==="dice"){
+  shell("🎲 DICE ARENA",`
+  <div class="big" id="dice">🎲</div>
+  <button onclick="rollDice()">KUBIKNI TASHLA</button>
+  <p id="message"></p>`);
+ }
+
+ if(type==="coin"){
+  shell("🪙 COIN FLIP",`
+  <div class="big" id="coin">🪙</div>
+  <button onclick="flipCoin()">TANGANI TASHLA</button>
+  <p id="message"></p>`);
+ }
+}
+
+function tap(){
+ if(current!=="tap"||seconds<=0)return;
+ if(!started){
+  started=true;
+  clock=setInterval(()=>{
+   seconds=Math.max(0,seconds-.1);
+   let t=document.getElementById("time");
+   if(t)t.innerText=seconds.toFixed(1);
+   if(seconds<=0)finishTap();
+  },100);
+ }
+ score++;
+ sound("point");
+ document.getElementById("score").innerText=score;
+}
+
+function finishTap(){
+ stopTimers();seconds=0;
+ record=Math.max(record,score);
+ document.getElementById("time").innerText="0.0";
+ document.getElementById("record").innerText=record;
+ document.getElementById("tapButton").disabled=true;
+ document.getElementById("message").innerText="🏆 NATIJA: "+score+" BOSISH!";
+ sound("finish");
+}
+
+function guess(){
+ let n=Number(document.getElementById("answer").value);
+ let m=document.getElementById("message");
+ if(!n||n<1||n>100){m.innerText="1–100 oralig‘ida son yoz!";return;}
+ m.innerText=n===secret?"🏆 TOPDING!":n<secret?"KATTAROQ SON!":"KICHIKROQ SON!";
+ if(n===secret)sound("finish");
+}
+function mathCheck(){
+ document.getElementById("message").innerText=
+ document.getElementById("answer").value===answer?"✅ TO‘G‘RI!":"❌ XATO!";
+ sound("point");
+}
+function memoryCheck(){
+ let v=document.getElementById("answer").value.replace(/\s/g,"");
+ document.getElementById("message").innerText=
+ v===answer?"🏆 XOTIRANG ZO‘R!":"❌ QAYTA URIN!";
+ sound(v===answer?"finish":"click");
+}
+function typingCheck(){
+ let v=document.getElementById("answer").value.toUpperCase();
+ document.getElementById("message").innerText=
+ v===answer?"⚡ ZO‘R! TO‘G‘RI YOZILDI!":"XATO, YANA URIN!";
+ sound(v===answer?"finish":"click");
+}
+function rps(a){
+ let options=["Tosh","Qaychi","Qogoz"];
+ let b=options[Math.floor(Math.random()*3)];
+ let win=(a==="Tosh"&&b==="Qaychi")||
+ (a==="Qaychi"&&b==="Qogoz")||
+ (a==="Qogoz"&&b==="Tosh");
+ document.getElementById("message").innerText=
+ "SEN: "+a+" | KOMPYUTER: "+b+" — "+(a===b?"DURRANG":win?"SEN YUTDING!":"KOMPYUTER YUTDI!");
+ sound(win?"finish":"point");
+}
+function colorCheck(c){
+ document.getElementById("message").innerText=c===answer?"🎨 TO‘G‘RI!":"❌ XATO!";
+ sound(c===answer?"finish":"click");
+}
+function rollDice(){
+ let n=Math.floor(Math.random()*6)+1;
+ document.getElementById("dice").innerText=["⚀","⚁","⚂","⚃","⚄","⚅"][n-1];
+ document.getElementById("message").innerText="Natija: "+n;
+ sound("finish");
+}
+function flipCoin(){
+ let c=Math.random()<.5?"GERB":"RAQAM";
+ document.getElementById("coin").innerText=c==="GERB"?"🪙":"💿";
+ document.getElementById("message").innerText="Tushdi: "+c;
+ sound("finish");
+}
+</script>
+</body>
+</html>
